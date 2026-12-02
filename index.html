@@ -9,9 +9,6 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <meta name="theme-color" content="#fafaf9" id="meta-theme">
 <script>try{if(localStorage.getItem('aftertone_theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
-<!-- 새로고침 때 스크립트가 화면을 다 만들기 전의 미완성 화면이 보이지 않게, 준비될 때까지 본문을 숨겨요 (3초 뒤엔 무조건 보여요) -->
-<style>.wrap{transition:opacity .15s ease-out}html.booting .wrap{opacity:0}</style>
-<script>document.documentElement.classList.add('booting');setTimeout(function(){document.documentElement.classList.remove('booting')},3000)</script>
 <style>
 /* ===== base 1 ===== */
 :root{--bg:#fff;--fg:#111;--muted:#777;--line:#e8e8e8;--soft:#f5f5f4}
@@ -636,7 +633,7 @@ html[data-theme="dark"] .api-result,html[data-theme="dark"] .meta-cell,html[data
 
 <section class="page active" id="page-songs">
   <div class="head"><h1>음악</h1><div style="display:flex;gap:8px"><button class="btn secondary" id="import-pl">플리 가져오기</button><button class="btn" id="add-song"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>음악 추가</button></div></div>
-  <div class="toolbar"><input class="search" id="song-search" placeholder="곡명, 아티스트, 앨범 검색"></div>
+  <div class="toolbar"><input class="search" id="song-search" placeholder="곡명 또는 아티스트 검색"><div class="seg" id="song-scope" role="group" aria-label="검색 기준"><button type="button" data-scope="all" class="on">전체</button><button type="button" data-scope="title">곡명</button><button type="button" data-scope="artist">아티스트명</button></div></div>
   <div class="fbar"><select id="genre-filter"></select><select id="artist-filter"></select><select id="year-filter"></select><select id="song-sort"><option value="new">최근 추가순</option><option value="title">제목순</option><option value="artist">아티스트순</option><option value="year">연도순</option></select><button type="button" class="btn ghost small" id="filter-reset" hidden>초기화</button></div>
   <div class="count" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span id="song-count"></span><div class="seg" id="song-size" role="group" aria-label="한 번에 보기"><button type="button" data-size="10">10곡</button><button type="button" data-size="20">20곡</button><button type="button" data-size="30">30곡</button></div></div>
   <div class="song-list" id="song-list"></div>
@@ -1076,13 +1073,15 @@ document.body.insertAdjacentHTML('beforeend','<div class="modal-backdrop" id="hi
 let songScope='all';
 let songPage=0,songSig='',songSize=(()=>{try{const v=+localStorage.getItem('aftertone_songsize');return [10,20,30].includes(v)?v:10}catch(e){return 10}})();
 function renderSongs(){
-  const sn=x=>String(x||'').toLowerCase().replace(/[\s.,'’"“”\-_!?()\[\]]/g,''),q=sn($('#song-search').value),sc='all',toks=String($('#song-search').value||'').split(/\s+/).map(sn).filter(Boolean);
+  const sn=x=>String(x||'').toLowerCase().replace(/[\s.,'’"“”\-_!?()\[\]]/g,''),q=sn($('#song-search').value),sc=songScope;
+  document.querySelectorAll('#song-scope button').forEach(b=>b.classList.toggle('on',b.dataset.scope===sc));
+  $('#song-search').placeholder=sc==='title'?'곡명으로 검색':sc==='artist'?'아티스트명으로 검색':'곡명 또는 아티스트 검색';
   const cur={genre:$('#genre-filter').value,artist:$('#artist-filter').value,year:$('#year-filter').value};
   const opt=(sel,label,vals,v)=>{$(sel).innerHTML=`<option value="">${label}</option>`+vals.map(x=>`<option value="${esc(x)}" ${x===v?'selected':''}>${esc(x)}</option>`).join('')};
   opt('#genre-filter','장르',[...new Set(songs.map(s=>s.genre).filter(Boolean))],cur.genre);
   opt('#artist-filter','아티스트',[...new Set(songs.map(s=>s.artist))].sort(),cur.artist);
   opt('#year-filter','연도',[...new Set(songs.map(s=>String(s.year||'')).filter(Boolean))].sort().reverse(),cur.year);
-  const list=songs.filter(s=>(!toks.length||(h=>toks.every(t=>h.includes(t)))(sn(s.title)+'|'+sn(s.artist)+'|'+sn(s.album)))
+  const list=songs.filter(s=>(!q||(sc==='title'?sn(s.title):sc==='artist'?sn(s.artist):(sn(s.title)+'|'+sn(s.artist)+'|'+sn(s.album))).includes(q))
     &&(!cur.genre||s.genre===cur.genre)
     &&(!cur.artist||s.artist===cur.artist)&&(!cur.year||String(s.year)===cur.year));
   const so=$('#song-sort').value||'new',tc=(a,b)=>String(a).localeCompare(String(b),'ko');
@@ -1134,12 +1133,12 @@ function render(){ // 보이는 페이지만 다시 그림 (다른 페이지는 
 }
 $('#song-size').addEventListener('click',e=>{const b=e.target.closest('[data-size]');if(!b)return;songSize=+b.dataset.size;songPage=0;try{localStorage.setItem('aftertone_songsize',songSize)}catch(_){}renderSongs()});
 $('#song-pager').addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(!b||b.disabled)return;songPage+=+b.dataset.sp;renderSongs();$('#song-count').scrollIntoView({behavior:'smooth',block:'start'})});
-$('#song-search').addEventListener('input',renderSongs);$('#genre-filter').addEventListener('change',renderSongs);$('#album-search').addEventListener('input',renderAlbums);$('#album-sort').addEventListener('change',renderAlbums);
+$('#song-search').addEventListener('input',renderSongs);document.querySelectorAll('#song-scope button').forEach(b=>b.addEventListener('click',()=>{songScope=b.dataset.scope;renderSongs()}));$('#genre-filter').addEventListener('change',renderSongs);$('#album-search').addEventListener('input',renderAlbums);$('#album-sort').addEventListener('change',renderAlbums);
 
 
 // ===== Favorites / Filters / Charts / Backup =====
 ['artist','year'].forEach(k=>$('#'+k+'-filter').addEventListener('change',renderSongs));$('#song-sort').addEventListener('change',renderSongs);
-$('#filter-reset').onclick=()=>{['song-search','genre-filter','artist-filter','year-filter'].forEach(i=>$('#'+i).value='');$('#song-sort').value='new';renderSongs()};
+$('#filter-reset').onclick=()=>{['song-search','genre-filter','artist-filter','year-filter'].forEach(i=>$('#'+i).value='');$('#song-sort').value='new';songScope='all';renderSongs()};
 const SHADES=['#111','#444','#777','#999','#bbb','#d3d3d3','#e6e6e6'];
 function renderCharts(){
   const years={};songs.forEach(s=>{const y=parseInt(s.year);if(y>=1900&&y<=2100)years[y]=(years[y]||0)+1});
@@ -1514,20 +1513,14 @@ $('#api-album-query').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preve
 const MUSIC_KEY='660e25c207739006dd8b6d13bff8a539';
 let lfmWarnAt=0;const lfmWarn=m=>{if(Date.now()-lfmWarnAt>20000){lfmWarnAt=Date.now();toast(m)}};
 const SOUND_MAP={guitar:'기타','electric guitar':'일렉트릭 기타','acoustic guitar':'어쿠스틱 기타',acoustic:'어쿠스틱',piano:'피아노',synth:'신스',synthesizer:'신스',synthpop:'신스',electronic:'일렉트로닉',drums:'드럼',bass:'베이스',strings:'스트링',violin:'바이올린',orchestral:'오케스트라',orchestra:'오케스트라','lo-fi':'로파이',lofi:'로파이',ambient:'앰비언트',band:'밴드',brass:'브라스',saxophone:'색소폰',vocal:'보컬','female vocalists':'여성 보컬','male vocalists':'남성 보컬','female vocalist':'여성 보컬','male vocalist':'남성 보컬',beats:'비트',instrumental:'인스트루멘탈',trumpet:'트럼펫',cello:'첼로',flute:'플루트',keyboard:'키보드',percussion:'퍼커션'};
-const lfmBlocked=new Set(); // Last.fm이 Pro 전용(error 33)으로 막은 메서드는 다시 호출하지 않아요
 async function lfm(method,params){
-  if(lfmBlocked.has(method))return {error:33};
   const ep='https://ws.audioscrobbler.com/2.0/?'+new URLSearchParams({method,api_key:MUSIC_KEY,format:'json',autocorrect:'1',...params}).toString();
   try{
     const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
     const r=await fetch(ep,{signal:c.signal});clearTimeout(t);
-    let j=null;try{j=await r.json()}catch(e){}
-    if(j&&j.error){
-      if(j.error===33){lfmBlocked.add(method);lfmWarn('Last.fm이 이 기능을 Pro 전용으로 바꿨어요. Deezer로 대신 찾을게요.')}
-      else if(j.error===10||j.error===26)lfmWarn('Last.fm 키가 올바르지 않아요.');
-      return j;
-    }
-    if(!r.ok||!j)throw new Error('HTTP');
+    if(!r.ok)throw new Error('HTTP');
+    const j=await r.json();
+    if(j&&(j.error===10||j.error===26))lfmWarn('Last.fm 키가 올바르지 않아요.');
     return j;
   }catch(e){return new Promise(res=>jsonp(ep,res))}
 }
@@ -1539,40 +1532,14 @@ async function similarTracks(artist,track,limit){
   return arr(d&&d.similartracks&&d.similartracks.track).map(t=>({title:t.name,artist:(t.artist&&t.artist.name)||'',match:Number(t.match)||0})).filter(t=>t.title&&t.artist);
 }
 // 곡 단위 유사곡이 없으면 비슷한 아티스트의 대표곡으로 대체
-const dzJson=(path,params)=>new Promise(res=>jsonp('https://api.deezer.com/'+path+'?'+new URLSearchParams({...params,output:'jsonp'}).toString(),d=>res(d||{error:true})));
-const dzArtistCache=new Map();
-async function dzArtistId(name){
-  const k=String(name).toLowerCase().trim();
-  if(dzArtistCache.has(k))return dzArtistCache.get(k);
-  const d=await dzJson('search/artist',{q:name,limit:'5'});
-  const list=arr(d&&d.data),nn=String(name||'').toLowerCase().replace(/[^a-z0-9가-힣]/g,'');
-  const hit=list.find(a=>String(a.name||'').toLowerCase().replace(/[^a-z0-9가-힣]/g,'')===nn)||list[0];
-  const id=hit?hit.id:null;if(id)dzArtistCache.set(k,id);return id;
-}
-// Deezer(무료): 비슷한 아티스트 → 각 아티스트의 대표곡
-async function dzSimilarViaArtists(artist,n,na){
-  const id=await dzArtistId(artist);if(!id)return [];
-  const rel=await dzJson('artist/'+id+'/related',{limit:String(na+4)});
-  const as=arr(rel&&rel.data).filter(a=>a&&a.id&&a.name).slice(0,na);
-  const res=await Promise.all(as.map(async(a,i)=>{
-    try{const t=await dzJson('artist/'+a.id+'/top',{limit:String(n)});
-      return arr(t&&t.data).slice(0,n).map(tr=>({title:tr.title_short||tr.title,artist:a.name,match:Math.max(0.3,0.9-i*0.04)}))}catch(e){return []}}));
-  return res.flat().filter(c=>c.title&&c.artist);
-}
 async function similarViaArtists(artist,n){
-  n=n||1;const na=n>1?12:8;let out=[];
-  if(!lfmBlocked.has('artist.getSimilar')){
-    try{
-      const d=await lfm('artist.getSimilar',{artist,limit:String(na)});
-      const as=arr(d&&d.similarartists&&d.similarartists.artist).slice(0,na);
-      const res=await Promise.all(as.map(async a=>{
-        try{const t=await lfm('artist.getTopTracks',{artist:a.name,limit:String(n)});
-          return arr(t&&t.toptracks&&t.toptracks.track).slice(0,n).map(tr=>({title:tr.name,artist:a.name,match:Number(a.match)||0}))}catch(e){return []}}));
-      out=res.flat();
-    }catch(e){}
-  }
-  if(!out.length){try{out=await dzSimilarViaArtists(artist,n,na)}catch(e){out=[]}}
-  return out;
+  n=n||1;const na=n>1?12:8;
+  const d=await lfm('artist.getSimilar',{artist,limit:String(na)});
+  const as=arr(d&&d.similarartists&&d.similarartists.artist).slice(0,na);
+  const res=await Promise.all(as.map(async a=>{
+    try{const t=await lfm('artist.getTopTracks',{artist:a.name,limit:String(n)});
+      return arr(t&&t.toptracks&&t.toptracks.track).slice(0,n).map(tr=>({title:tr.name,artist:a.name,match:Number(a.match)||0}))}catch(e){return []}}));
+  return res.flat();
 }
 async function getSimilar(artist,track,limit){
   let r=[];try{r=await similarTracks(artist,track,limit)}catch(e){}
@@ -1708,7 +1675,7 @@ async function showSimilar(id){
   $('#sim-results').innerHTML='<div class="api-status">비슷한 곡을 찾고 있어요…</div>';
   openModal('sim-modal');
   // 후보를 넉넉히(50곡) 받은 뒤, 분위기(태그)가 가까운 순으로 고르고 같은 아티스트는 최대 2곡까지만 보여줘요
-  let list=[];try{list=await getSimilar(s.artist,s.title,100)}catch(e){console.error('비슷한 곡 오류',e)}
+  let list=await getSimilar(s.artist,s.title,100);
   const lib=new Set(songs.map(skey)),seen=new Set();
   list=list.filter(c=>{const k=skey(c);if(lib.has(k)||seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>b.match-a.match);
   if(list.length<60){ // 곡 단위 유사곡이 부족하면 비슷한 아티스트의 대표곡으로 보충
@@ -3952,51 +3919,6 @@ render=function(){
 };
 render();
 })();
-</script>
-<style>
-/* ===== cleanup: 겹친 스타일을 하나의 규칙으로 정리 (이 블록만 지우면 원래대로 돌아가요)
-   규칙: 그림자 없음(모달만 아주 약하게) · 모서리 카드/창 12px, 앨범/곡 커버 8px, 버튼/칩 알약 · 움직임은 짧게 · 헤더/플레이어 블러 없음 ===== */
-:root{--r-card:12px;--r-cover:8px}
-
-/* 그림자·떠오르는 효과 제거 */
-.album-card .cover,.album-card:hover .cover,.random-art,.mini-cover,.pick .random-art,.random-stage .random-art{box-shadow:none}
-.album-card:hover .cover{transform:none}
-.album-card:hover .cover img,.cover img{transform:none;transition:none}
-#album-grid .album-card:hover .cover img{transform:scale(1.07)}
-.album-card .cover{background:var(--soft)}
-.modal{box-shadow:0 8px 32px rgba(0,0,0,.12)}
-html[data-theme="dark"] .modal{box-shadow:0 8px 32px rgba(0,0,0,.5)}
-.modal-backdrop{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(0,0,0,.4)}
-
-/* 모서리 통일 */
-.album-card .cover,.mini-cover,.random-art,.pick .random-art,.random-stage .random-art,.ha-cv{border-radius:var(--r-cover)}
-.modal,.wc-modal,.pick,.api-result,.api-search,.meta-cell,.pl-card,.wc-card,.empty,.rec-card,.plp-list,.wc-seed,.pl-cover,.selbar,.rec-addbar,input,select,textarea{border-radius:var(--r-card)}
-.toast,.pl-float,.tag-cloud span,.chip-sel,.btn,.seg,.seg button{border-radius:999px}
-@media(max-width:600px){.modal,.wc-modal{border-radius:var(--r-card) var(--r-card) 0 0}.wc-card{border-radius:var(--r-card)}}
-
-/* 떠 있는 바(선택 바·추가 바·토스트·플리 알림)는 같은 모양, 약한 그림자 하나 */
-body .selbar,body .rec-addbar,body .toast,body .pl-float{box-shadow:0 2px 12px rgba(0,0,0,.14)}
-
-/* 헤더·미니 플레이어: 블러 대신 단색 면 */
-html body header,html body .mini{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
-html[data-theme="dark"] body header,html[data-theme="dark"] body .mini{background:var(--bg)}
-header{border-bottom:1px solid var(--line)}
-.brand{font-weight:600;letter-spacing:.2em}
-
-/* 글자: 제목은 더 차분하게 */
-h1{font-size:28px;font-weight:700;letter-spacing:-.03em}
-h2{letter-spacing:.04em}
-.summary b,.glance div b{font-size:28px}
-
-/* 움직임: 페이지 전환은 짧은 페이드만 */
-@keyframes pgfade{from{opacity:0}to{opacity:1}}
-.page.active{animation:pgfade .15s ease-out}
-.nav button::after{transition:transform .2s ease}
-</style>
-<script>
-/* 첫 화면 준비 완료: 글꼴이 로드되거나 0.8초가 지나면 본문을 보여줘요 */
-(function(){var d=document.documentElement,show=function(){requestAnimationFrame(function(){d.classList.remove('booting')})};
-Promise.race([(document.fonts&&document.fonts.ready)||Promise.resolve(),new Promise(function(r){setTimeout(r,800)})]).then(show,show)})();
 </script>
 </body>
 </html>
